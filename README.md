@@ -15,6 +15,8 @@ Tested with firmware 2.0.17 (ESP8266 "WEMT" board).
 > respective owners. Use at your own risk: it redirects the trap's cloud
 > traffic to your own server, which is outside the manufacturer's intended use.
 
+<img width="865" height="749" alt="image" src="https://github.com/user-attachments/assets/30098e39-deb4-488d-86ea-ceebe2632ca5" />
+
 ## Installation
 
 ### HACS (custom repository)

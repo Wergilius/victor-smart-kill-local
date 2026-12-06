@@ -1,0 +1,97 @@
+"""The Victor Smart-Kill (Local) integration."""
+from __future__ import annotations
+
+import asyncio
+import logging
+
+from homeassistant.config_entries import ConfigEntry
+from homeassistant.const import Platform
+from homeassistant.core import HomeAssistant
+
+from .const import (
+    CONF_FORWARD,
+    CONF_NAME,
+    CONF_PORT,
+    CONF_TOKEN,
+    CONF_TRAP_ID,
+    DATA_ENTRIES,
+    DATA_LOCK,
+    DATA_SERVER,
+    DEFAULT_FORWARD,
+    DEFAULT_PORT,
+    DOMAIN,
+)
+from .server import VictorLocalServer
+
+_LOGGER = logging.getLogger(__name__)
+
+PLATFORMS = [Platform.BINARY_SENSOR, Platform.BUTTON, Platform.SENSOR]
+
+
+async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
+    """Set up one trap. The HTTPS server is shared across all entries."""
+    store = hass.data.setdefault(
+        DOMAIN, {DATA_SERVER: None, DATA_ENTRIES: set(), DATA_LOCK: asyncio.Lock()}
+    )
+
+    # Serialize start-up so that with several traps only the first entry starts
+    # the shared server; the rest reuse it instead of fighting over port 443.
+    async with store[DATA_LOCK]:
+        server: VictorLocalServer | None = store[DATA_SERVER]
+        if server is None:
+            port = entry.data.get(CONF_PORT, DEFAULT_PORT)
+            server = VictorLocalServer(hass, port)
+            server.forward = entry.options.get(CONF_FORWARD, DEFAULT_FORWARD)
+            try:
+                await server.start()
+            except OSError as exc:
+                _LOGGER.error(
+                    "Could not start the local server on port %s: %s. "
+                    "Another add-on (e.g. an SSL proxy) may be using it.",
+                    port,
+                    exc,
+                )
+                raise
+            store[DATA_SERVER] = server
+
+    server.register_trap(
+        entry.data[CONF_TRAP_ID],
+        entry.data[CONF_TOKEN],
+        entry.data.get(CONF_NAME) or f"Victor trap {entry.data[CONF_TRAP_ID]}",
+    )
+    # Options can toggle forwarding for any entry; apply the latest.
+    server.forward = entry.options.get(CONF_FORWARD, server.forward)
+    store[DATA_ENTRIES].add(entry.entry_id)
+
+    await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
+    entry.async_on_unload(entry.add_update_listener(_async_update_listener))
+    return True
+
+
+async def async_unload_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
+    """Unload one trap and stop the server when the last one goes away."""
+    unloaded = await hass.config_entries.async_unload_platforms(entry, PLATFORMS)
+    if not unloaded:
+        return False
+
+    store = hass.data.get(DOMAIN)
+    if not store:
+        return True
+
+    lock = store.get(DATA_LOCK)
+    async with lock if lock is not None else asyncio.Lock():
+        server: VictorLocalServer | None = store.get(DATA_SERVER)
+        if server is not None:
+            server.unregister_trap(entry.data[CONF_TRAP_ID])
+        store[DATA_ENTRIES].discard(entry.entry_id)
+
+        if not store[DATA_ENTRIES] and server is not None:
+            await server.stop()
+            store[DATA_SERVER] = None
+
+    return True
+
+
+async def _async_update_listener(hass: HomeAssistant, entry: ConfigEntry) -> None:
+    """Reload the entry when its options change."""
+    await hass.config_entries.async_reload(entry.entry_id)

@@ -1,0 +1,13 @@
+{
+  "domain": "victor_local",
+  "name": "Victor Smart-Kill (Local)",
+  "version": "2026.12.0",
+  "config_flow": true,
+  "documentation": "https://github.com/Wergilius/victor-smart-kill-local",
+  "issue_tracker": "https://github.com/Wergilius/victor-smart-kill-local/issues",
+  "iot_class": "local_push",
+  "integration_type": "device",
+  "codeowners": ["@Wergilius"],
+  "dependencies": [],
+  "requirements": []
+}

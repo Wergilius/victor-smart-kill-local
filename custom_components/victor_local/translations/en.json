@@ -1,0 +1,36 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Add a Victor trap",
+        "description": "Enter the trap ID and token captured from the trap reports.",
+        "data": {
+          "trap_id": "Trap ID",
+          "token": "Token",
+          "name": "Name",
+          "port": "HTTPS port",
+          "forward_upstream": "Also forward reports to the Victor cloud for testing"
+        }
+      }
+    },
+    "error": {
+      "invalid_trap_id": "The trap ID should be digits only",
+      "invalid_token": "That token looks too short"
+    },
+    "abort": {
+      "already_configured": "This trap is already added"
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Victor trap options",
+        "data": {
+          "forward_upstream": "Forward reports to the Victor cloud",
+          "offline_after_hours": "Mark offline after this many hours without a report"
+        }
+      }
+    }
+  },
+  "title": "Victor Smart-Kill (Local)"
+}

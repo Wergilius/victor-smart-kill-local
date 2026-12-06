@@ -162,11 +162,6 @@ ever sends JSON, and this exercises that exact path.
 
 ## Notes and limits
 
-- The exact JSON a *real* catch sends has not been observed yet. The
-  integration keys off `kills_present` and `total_kills_reported`, not
-  `activity_type`, so it should work regardless. When you get a real catch,
-  check the HA log (`custom_components.victor_local`) for the posted body and
-  open an issue if a field differs.
 - **Forwarding** (options) sends each report on to the real Victor cloud too,
   so the app and the old integration keep working in parallel. Only useful
   until the cloud is shut down. It resolves the cloud IP via 1.1.1.1 to avoid

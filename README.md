@@ -142,6 +142,65 @@ listed above that are intentionally dropped. For the ids to line up:
 The old and new can also run side by side if you give the traps different
 names here — then the ids differ and nothing is reused.
 
+## Serial number and re-authentication
+
+After a Wi-Fi change or a reset, a trap may log in again before it reports. It
+sends its serial number and expects its own, original token back; it checks the
+token against the value stored in its firmware, so a new token cannot be made
+up. The integration answers by looking the trap up in this order:
+
+1. the serial number you entered for the trap,
+2. a serial number it learned earlier,
+3. the IP address the trap last reported from (works when the traps have fixed
+   DHCP addresses),
+4. the only configured trap, if there is just one.
+
+Add the serial number (from the sticker under the trap or from the Victor app)
+under Settings → Devices & Services → Victor Smart-Kill Local → the trap →
+Configure. It is optional, but it is the reliable way.
+
+## New traps are found automatically
+
+When an unconfigured trap reports, it appears under Settings → Devices &
+Services as **Discovered**, with its ID and token already read from the report.
+Click Add, give it a name (and serial number), done. This only works if the
+trap reports with its stored token; a trap that insists on logging in first
+cannot be answered without its token. **If you plan to add traps, capture
+their tokens while the Victor cloud is still running.**
+
+## Changing a trap's Wi-Fi (no app needed)
+
+Home Assistant can do what the app did, using the Wi-Fi on the Home Assistant
+host (for example a Raspberry Pi that is connected by cable):
+
+1. Hold the trap's Wi-Fi button until the blue LED flashes (on fw 2.0.17 this
+   works at any time, not only while inserting the batteries). The trap now
+   creates a network called `VICTOR-XXXXXX`.
+2. Settings → System → Network → Wi-Fi (wlan0): connect to `VICTOR-XXXXXX`.
+3. Developer tools → Actions → **Set trap Wi-Fi** (`victor_local.provision`):
+   enter the 2.4 GHz network name and password. Leave *Server host name* as
+   `www.victorsmartkill.com` unless your DNS rewrite uses another name ending
+   in `.victorsmartkill.com`.
+4. Disconnect wlan0 and turn off its auto-connect, so Home Assistant does not
+   jump back onto a trap network on the next attempt.
+
+What to expect:
+
+- A reply of `http 204` means the trap accepted the settings. The trap then
+  switches off its setup network (wlan0 shows red) and reboots onto your Wi-Fi.
+- It often does not report straight after the change; the first report can
+  wait until its next scheduled check-in (up to about a day). No immediate
+  report is not a failure. Retry only if it never reports.
+- The response also shows whether the trap could see the network you entered.
+- There is no way to read the current settings back from the trap. Your
+  router's client list shows which network each trap is on, and the trap's
+  **online** sensor has its last `ip_address` as an attribute.
+- Joining is occasionally flaky (the Victor app behaves the same). It helps to
+  use a 2.4 GHz-only network with WPA2-Personal (not WPA3, PMF optional). A
+  guest/IoT network works if it is allowed to reach Home Assistant.
+- Your home network must not use 192.168.1.x, which is the trap's own setup
+  network.
+
 ## Testing without a trap
 
 Use `tools/simulate_trap.py` from any PC on the network. It posts the same

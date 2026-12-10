@@ -1,4 +1,4 @@
-"""Sensors for Victor Smart-Kill (Local).
+"""Sensors for Victor Smart-Kill Local.
 
 Entity names mirror the cloud integration so entity_ids match for a drop-in
 replacement. All sensors are diagnostic, as in the cloud integration.

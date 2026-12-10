@@ -1,4 +1,4 @@
-"""Binary sensors for Victor Smart-Kill (Local)."""
+"""Binary sensors for Victor Smart-Kill Local."""
 from __future__ import annotations
 
 import datetime
@@ -86,6 +86,13 @@ class OnlineBinarySensor(VictorTrapEntity, BinarySensorEntity):
     @property
     def is_on(self) -> bool | None:
         return self._is_online()
+
+    @property
+    def extra_state_attributes(self):
+        # The trap cannot be asked which Wi-Fi it uses; its address is the
+        # closest hint (and matches the router's client list).
+        ip = self._server.last_ip(self._trap_id)
+        return {"ip_address": ip} if ip else {}
 
 
 class ErrorBinarySensor(VictorTrapEntity, BinarySensorEntity):

@@ -1,4 +1,4 @@
-"""The Victor Smart-Kill (Local) integration."""
+"""The Victor Smart-Kill Local integration."""
 from __future__ import annotations
 
 import asyncio
@@ -7,11 +7,14 @@ import logging
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import Platform
 from homeassistant.core import HomeAssistant
+from homeassistant.helpers import config_validation as cv
+from homeassistant.helpers.typing import ConfigType
 
 from .const import (
     CONF_FORWARD,
     CONF_NAME,
     CONF_PORT,
+    CONF_SERIAL,
     CONF_TOKEN,
     CONF_TRAP_ID,
     DATA_ENTRIES,
@@ -21,11 +24,20 @@ from .const import (
     DEFAULT_PORT,
     DOMAIN,
 )
+from .provision import async_register_services
 from .server import VictorLocalServer
 
 _LOGGER = logging.getLogger(__name__)
 
 PLATFORMS = [Platform.BINARY_SENSOR, Platform.BUTTON, Platform.SENSOR]
+
+CONFIG_SCHEMA = cv.config_entry_only_config_schema(DOMAIN)
+
+
+async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
+    """Register the integration-wide actions (victor_local.provision)."""
+    async_register_services(hass)
+    return True
 
 
 async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
@@ -58,6 +70,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         entry.data[CONF_TRAP_ID],
         entry.data[CONF_TOKEN],
         entry.data.get(CONF_NAME) or f"Victor trap {entry.data[CONF_TRAP_ID]}",
+        entry.options.get(CONF_SERIAL) or entry.data.get(CONF_SERIAL),
     )
     # Options can toggle forwarding for any entry; apply the latest.
     server.forward = entry.options.get(CONF_FORWARD, server.forward)

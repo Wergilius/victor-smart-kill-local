@@ -1,4 +1,4 @@
-"""Constants for the Victor Smart-Kill (Local) integration."""
+"""Constants for the Victor Smart-Kill Local integration."""
 
 DOMAIN = "victor_local"
 MANUFACTURER = "VictorPest.com"
@@ -10,6 +10,19 @@ CONF_NAME = "name"
 CONF_PORT = "port"
 CONF_FORWARD = "forward_upstream"
 CONF_OFFLINE_HOURS = "offline_after_hours"
+# The trap's serial (sticker / app). It is the username the trap sends when it
+# re-authenticates, so it lets us hand the right token back.
+CONF_SERIAL = "serial"
+
+# Provisioning (changing the trap's Wi-Fi) over its own setup access point.
+SERVICE_PROVISION = "provision"
+ATTR_SSID = "ssid"
+ATTR_PASSWORD = "password"
+ATTR_TRAP_HOST = "trap_host"
+ATTR_AP_ADDRESS = "ap_address"
+DEFAULT_TRAP_HOST = "www.victorsmartkill.com"
+DEFAULT_AP_ADDRESS = "192.168.1.1"
+TRAP_HOST_SUFFIX = ".victorsmartkill.com"
 
 # Defaults
 DEFAULT_PORT = 443

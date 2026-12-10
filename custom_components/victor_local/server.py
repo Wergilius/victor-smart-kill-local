@@ -21,15 +21,18 @@ import ssl
 import struct
 from pathlib import Path
 from typing import Any
+from urllib.parse import parse_qs
 
 from aiohttp import web
 
+from homeassistant.config_entries import SOURCE_INTEGRATION_DISCOVERY
 from homeassistant.core import HomeAssistant, callback
+from homeassistant.helpers import discovery_flow
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
 from homeassistant.helpers.dispatcher import async_dispatcher_send
 from homeassistant.helpers.storage import Store
 
-from .const import EVENT_CATCH, SIGNAL_UPDATE, TRAP_HOSTNAMES
+from .const import DOMAIN, EVENT_CATCH, SIGNAL_UPDATE, TRAP_HOSTNAMES
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -49,8 +52,12 @@ class VictorLocalServer:
         self.port = port
         self.forward = False
         self._upstream_ip: str | None = None
-        # trap_id -> {"token": str, "name": str}
+        # trap_id -> {"token": str, "name": str, "serial": str}
         self.traps: dict[str, dict[str, str]] = {}
+        # Reports from traps that are not configured yet, kept so a trap added
+        # through discovery shows its values at once:
+        # trap_id -> {"token", "body", "raw", "ip", "at"}
+        self._pending: dict[str, dict[str, Any]] = {}
         # trap_id -> {"data": dict, "raw": str, "last_seen": datetime}
         self.data: dict[str, dict[str, Any]] = {}
         # Persistent per-trap catch bookkeeping, survives restarts:
@@ -62,8 +69,22 @@ class VictorLocalServer:
 
     # ------------------------------------------------------------------ config
     @callback
-    def register_trap(self, trap_id: str, token: str, name: str) -> None:
-        self.traps[trap_id] = {"token": token, "name": name}
+    def register_trap(
+        self, trap_id: str, token: str, name: str, serial: str | None = None
+    ) -> None:
+        self.traps[trap_id] = {
+            "token": token,
+            "name": name,
+            "serial": _norm_serial(serial),
+        }
+        # A trap added through discovery: apply the report that found it.
+        pending = self._pending.pop(trap_id, None)
+        if pending is not None and pending["token"] == token:
+            self.hass.async_create_task(
+                self._store_update(
+                    trap_id, pending["body"], pending["raw"], pending["ip"], pending["at"]
+                )
+            )
 
     @callback
     def unregister_trap(self, trap_id: str) -> None:
@@ -87,6 +108,11 @@ class VictorLocalServer:
     def last_report_date(self, trap_id: str) -> datetime.datetime | None:
         """When the trap last reported (survives restart)."""
         return _parse_dt(self._counts.get(trap_id, {}).get("last_report_date"))
+
+    @callback
+    def last_ip(self, trap_id: str) -> str | None:
+        """Address the trap last reported from (survives restart)."""
+        return self._counts.get(trap_id, {}).get("last_ip") or None
 
     async def reset_count(self, trap_id: str) -> None:
         # Clear last_present too, otherwise a reset taken while the last seen
@@ -141,18 +167,15 @@ class VictorLocalServer:
         body = _parse_json(raw)
         token = _bearer(request.headers.get("Authorization", ""))
 
+        ip = request.remote or ""
+
         known = self.traps.get(trap_id)
         if known is None:
-            _LOGGER.warning(
-                "Unknown trap %s reported (token %s). Add it in "
-                "Settings > Devices & Services > Add Integration.",
-                trap_id,
-                token,
-            )
+            self._discover(trap_id, token, body, raw, ip)
         elif known["token"] != token:
             _LOGGER.warning("Trap %s sent an unexpected token; update ignored.", trap_id)
         elif body is not None:
-            await self._store_update(trap_id, body, raw.decode("utf-8", "replace"))
+            await self._store_update(trap_id, body, raw.decode("utf-8", "replace"), ip)
         else:
             _LOGGER.warning("Trap %s sent a report that was not valid JSON.", trap_id)
 
@@ -162,26 +185,105 @@ class VictorLocalServer:
         return web.json_response(_cloud_reply(trap_id, body))
 
     async def _handle_token_auth(self, request: web.Request) -> web.Response:
-        """Best effort: a trap re-authenticating wants its stored token back.
+        """Answer a trap that re-authenticates with its own stored token.
 
-        fw 2.x traps reuse the stored token and rarely hit this. We cannot map a
-        serial to a token reliably, so if exactly one trap is configured we
-        return its token, otherwise we decline.
+        The trap posts its serial as ``username`` (plus a password) and checks
+        the token we return against the value in its firmware, so only its
+        real, previously captured token works. A new token cannot be made up.
+
+        Lookup order: the configured serial, a serial learned earlier, the IP
+        the trap last reported from (traps with fixed DHCP leases), and finally
+        the only configured trap. A match by IP or by being the only trap
+        teaches us the serial for next time.
         """
+        raw = await request.read()
         if self.forward:
-            raw = await request.read()
             upstream = await self._maybe_forward(request, raw)
             if upstream is not None:
                 return upstream
-        if len(self.traps) == 1:
-            only = next(iter(self.traps.values()))
-            _LOGGER.info("Returning stored token for a re-authenticating trap.")
-            return web.json_response({"token": only["token"]})
-        _LOGGER.warning(
-            "A trap tried to re-authenticate but a token cannot be issued "
-            "locally. Re-capture it while the cloud is still up."
+
+        username = _norm_serial(_auth_username(raw, request.content_type))
+        ip = request.remote or ""
+        trap_id, how = self._match_auth(username, ip)
+
+        if trap_id is None:
+            _LOGGER.warning(
+                "Trap with serial %s (from %s) tried to re-authenticate, but it "
+                "matches no configured trap. Add its serial in the trap's "
+                "options (Settings > Devices & Services > Victor Smart-Kill "
+                "Local > Configure).",
+                username or "?",
+                ip or "?",
+            )
+            return web.json_response(
+                {"non_field_errors": ["Unable to log in with provided credentials."]},
+                status=400,
+            )
+
+        if username and how in ("ip", "single"):
+            entry = self._counts.setdefault(trap_id, {})
+            if entry.get("serial") != username:
+                entry["serial"] = username
+                await self._store.async_save(self._counts)
+        _LOGGER.info(
+            "Trap %s re-authenticated (serial %s, matched by %s); returned its token.",
+            trap_id,
+            username or "?",
+            how,
         )
-        return web.json_response({"detail": "unavailable"}, status=404)
+        return web.json_response({"token": self.traps[trap_id]["token"]})
+
+    @callback
+    def _match_auth(self, username: str, ip: str) -> tuple[str | None, str]:
+        if username:
+            for trap_id, trap in self.traps.items():
+                if trap.get("serial") == username:
+                    return trap_id, "serial"
+            for trap_id in self.traps:
+                if self._counts.get(trap_id, {}).get("serial") == username:
+                    return trap_id, "learned serial"
+        if ip:
+            hits = [
+                trap_id
+                for trap_id in self.traps
+                if self._counts.get(trap_id, {}).get("last_ip") == ip
+            ]
+            if len(hits) == 1:
+                return hits[0], "ip"
+        if len(self.traps) == 1:
+            return next(iter(self.traps)), "single"
+        return None, ""
+
+    @callback
+    def _discover(
+        self, trap_id: str, token: str, body: dict[str, Any] | None, raw: bytes, ip: str
+    ) -> None:
+        """An unconfigured trap reported: offer it in the UI with its token filled in."""
+        if not trap_id.isdigit() or len(token) < 20:
+            _LOGGER.warning(
+                "Unknown trap %s reported without a usable token; ignored.", trap_id
+            )
+            return
+        if body is not None:
+            self._pending[trap_id] = {
+                "token": token,
+                "body": body,
+                "raw": raw.decode("utf-8", "replace"),
+                "ip": ip,
+                "at": datetime.datetime.now(datetime.timezone.utc),
+            }
+        _LOGGER.info(
+            "Unknown trap %s reported from %s; offering it under "
+            "Settings > Devices & Services (Discovered).",
+            trap_id,
+            ip or "?",
+        )
+        discovery_flow.async_create_flow(
+            self.hass,
+            DOMAIN,
+            context={"source": SOURCE_INTEGRATION_DISCOVERY},
+            data={"trap_id": trap_id, "token": token, "ip": ip},
+        )
 
     async def _handle_other(self, request: web.Request) -> web.Response:
         raw = await request.read()
@@ -192,10 +294,21 @@ class VictorLocalServer:
         return web.json_response({"detail": "not found"}, status=404)
 
     # ---------------------------------------------------------------- update
-    async def _store_update(self, trap_id: str, body: dict[str, Any], raw: str = "") -> None:
-        now = datetime.datetime.now(datetime.timezone.utc)
+    async def _store_update(
+        self,
+        trap_id: str,
+        body: dict[str, Any],
+        raw: str = "",
+        ip: str = "",
+        now: datetime.datetime | None = None,
+    ) -> None:
+        now = now or datetime.datetime.now(datetime.timezone.utc)
         self.data[trap_id] = {"data": body, "raw": raw, "last_seen": now}
         self._update_count(trap_id, body, raw, now)
+        if ip:
+            # Remembered so a re-authenticating trap can be recognised by its
+            # (fixed) address even when its serial is not configured.
+            self._counts[trap_id]["last_ip"] = ip
         # Always persist: last report time and body change every report.
         await self._store.async_save(self._counts)
         async_dispatcher_send(self.hass, SIGNAL_UPDATE.format(trap_id))
@@ -340,6 +453,22 @@ class VictorLocalServer:
 # ----------------------------------------------------------------- helpers
 def _bearer(auth: str) -> str:
     return auth.split(" ", 1)[-1].strip() if auth else ""
+
+
+def _norm_serial(value: Any) -> str:
+    return str(value).strip().upper() if value else ""
+
+
+def _auth_username(raw: bytes, content_type: str) -> str:
+    """Username from a token-auth request, sent as JSON or as a form."""
+    body = _parse_json(raw)
+    if body is not None:
+        return str(body.get("username") or "")
+    if "form" in (content_type or ""):
+        values = parse_qs(raw.decode("utf-8", "replace")).get("username")
+        if values:
+            return values[0]
+    return ""
 
 
 def _as_float(value: Any) -> float | None:

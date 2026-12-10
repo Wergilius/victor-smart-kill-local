@@ -1,4 +1,4 @@
-"""Shared entity base for Victor Smart-Kill (Local).
+"""Shared entity base for Victor Smart-Kill Local.
 
 Names and device info mirror the cloud integration (toreamun/
 victorsmartkill-homeassistant) so that entity_ids line up. With
@@ -108,6 +108,9 @@ class VictorTrapEntity(Entity):
         if report is None or field not in report:
             return None
         try:
-            return float(report[field])
+            value = float(report[field])
         except (TypeError, ValueError):
             return None
+        # The trap sends whole numbers as strings ("54"); keep them whole so the
+        # UI shows 54 %, not 54.0 %.
+        return int(value) if value.is_integer() else value

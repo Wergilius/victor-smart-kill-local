@@ -1,5 +1,6 @@
 {
   "config": {
+    "flow_title": "Victor trap {trap_id}",
     "step": {
       "user": {
         "title": "Add a Victor trap",
@@ -8,8 +9,17 @@
           "trap_id": "Trap ID",
           "token": "Token",
           "name": "Name",
+          "serial": "Serial number (optional, from the sticker or the app)",
           "port": "HTTPS port",
           "forward_upstream": "Also forward reports to the Victor cloud for testing"
+        }
+      },
+      "discovery_confirm": {
+        "title": "New Victor trap found",
+        "description": "Trap {trap_id} reported from {ip}. Its token was read from the report, so you only need to give it a name. The serial number is optional but lets the trap log in again later, for example after a Wi-Fi change.",
+        "data": {
+          "name": "Name",
+          "serial": "Serial number (optional, from the sticker or the app)"
         }
       }
     },
@@ -18,7 +28,8 @@
       "invalid_token": "That token looks too short"
     },
     "abort": {
-      "already_configured": "This trap is already added"
+      "already_configured": "This trap is already added",
+      "already_in_progress": "This trap is already waiting to be added"
     }
   },
   "options": {
@@ -26,11 +37,36 @@
       "init": {
         "title": "Victor trap options",
         "data": {
+          "serial": "Serial number (from the sticker or the app)",
           "forward_upstream": "Forward reports to the Victor cloud",
           "offline_after_hours": "Mark offline after this many hours without a report"
         }
       }
     }
   },
-  "title": "Victor Smart-Kill (Local)"
+  "services": {
+    "provision": {
+      "name": "Set trap Wi-Fi",
+      "description": "Send new Wi-Fi settings to a trap in setup mode. First hold the Wi-Fi button on the trap until the blue LED flashes, then connect the Home Assistant Wi-Fi (wlan0) to the VICTOR network the trap creates. Afterwards disconnect wlan0 and turn off its auto-connect. A reply of http 204 means the trap accepted the settings; its first report can take until its next scheduled check-in.",
+      "fields": {
+        "ssid": {
+          "name": "Wi-Fi name (SSID)",
+          "description": "The 2.4 GHz network the trap should join."
+        },
+        "password": {
+          "name": "Wi-Fi password",
+          "description": "Password for that network."
+        },
+        "trap_host": {
+          "name": "Server host name",
+          "description": "Where the trap reports. Must end in .victorsmartkill.com and point at Home Assistant in your DNS rewrite."
+        },
+        "ap_address": {
+          "name": "Trap setup address",
+          "description": "Address of the trap on its own setup network. Normally 192.168.1.1."
+        }
+      }
+    }
+  },
+  "title": "Victor Smart-Kill Local"
 }

@@ -1,0 +1,24 @@
+provision:
+  fields:
+    ssid:
+      required: true
+      example: "MyHomeWiFi"
+      selector:
+        text:
+    password:
+      required: true
+      selector:
+        text:
+          type: password
+    trap_host:
+      required: false
+      default: "www.victorsmartkill.com"
+      example: "www.victorsmartkill.com"
+      selector:
+        text:
+    ap_address:
+      required: false
+      default: "192.168.1.1"
+      advanced: true
+      selector:
+        text:

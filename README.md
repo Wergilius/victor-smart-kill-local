@@ -1,4 +1,4 @@
-# Victor Smart-Kill (Local) — Home Assistant integration
+# Victor Smart-Kill Local — Home Assistant integration
 
 [![hacs_badge](https://img.shields.io/badge/HACS-Custom-41BDF5.svg)](https://github.com/hacs/integration)
 [![Validate](https://github.com/Wergilius/victor-smart-kill-local/actions/workflows/validate.yml/badge.svg)](https://github.com/Wergilius/victor-smart-kill-local/actions/workflows/validate.yml)
@@ -23,9 +23,9 @@ Tested with firmware 2.0.17 (ESP8266 "WEMT" board).
 
 1. In HACS, open the three-dot menu → **Custom repositories**.
 2. Add `https://github.com/Wergilius/victor-smart-kill-local` with category **Integration**.
-3. Install **Victor Smart-Kill (Local)**, then restart Home Assistant.
+3. Install **Victor Smart-Kill Local**, then restart Home Assistant.
 4. Settings → Devices & Services → **Add Integration** → "Victor Smart-Kill
-   (Local)", and add each trap with its ID and token (see below).
+   Local", and add each trap with its ID and token (see below).
 
 ### Manual
 

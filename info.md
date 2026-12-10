@@ -1,4 +1,4 @@
-# Victor Smart-Kill (Local)
+# Victor Smart-Kill Local
 
 A fully local Home Assistant integration for Victor Smart-Kill mouse traps
 (firmware 2.x). The traps keep reporting exactly as they do today, but to Home

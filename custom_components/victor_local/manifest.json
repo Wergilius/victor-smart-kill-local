@@ -1,6 +1,7 @@
 {
   "domain": "victor_local",
   "name": "Victor Smart-Kill Local",
+  "categories": ["appliances_cleaning"],
   "codeowners": ["@Wergilius"],
   "config_flow": true,
   "dependencies": [],

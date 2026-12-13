@@ -125,6 +125,22 @@ class VictorLocalServer:
         await self._store.async_save(self._counts)
         async_dispatcher_send(self.hass, SIGNAL_UPDATE.format(trap_id))
 
+    async def add_catch(self, trap_id: str) -> None:
+        """Count a catch the trap never reported (e.g. found on a visual check).
+
+        Raises the total and sets last kill date to now. Detection state is left
+        alone, and no catch event is fired, so notification automations stay
+        quiet for a manual correction.
+        """
+        entry = self._counts.setdefault(trap_id, {})
+        entry["count"] = int(entry.get("count", 0)) + 1
+        entry["last_kill_date"] = datetime.datetime.now(datetime.timezone.utc).isoformat()
+        await self._store.async_save(self._counts)
+        _LOGGER.info(
+            "Catch added manually on trap %s; local total now %s", trap_id, entry["count"]
+        )
+        async_dispatcher_send(self.hass, SIGNAL_UPDATE.format(trap_id))
+
     # ------------------------------------------------------------- lifecycle
     async def start(self) -> None:
         self._counts = await self._store.async_load() or {}

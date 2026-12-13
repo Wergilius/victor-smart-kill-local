@@ -36,8 +36,32 @@ async def async_setup_entry(
             TemperatureSensor(hass, entry),
             LastKillDateSensor(hass, entry),
             LastReportDateSensor(hass, entry),
+            IpAddressSensor(hass, entry),
         ]
     )
+
+
+class IpAddressSensor(VictorTrapEntity, SensorEntity):
+    """Address the trap last reported from.
+
+    The trap cannot be asked which Wi-Fi it is on; its address is the closest
+    hint and matches the router's client list. Kept available while the trap is
+    offline, since the last known address is exactly what you look for then.
+    """
+
+    _attr_icon = "mdi:ip-network"
+    _attr_entity_category = EntityCategory.DIAGNOSTIC
+
+    def __init__(self, hass, entry):
+        super().__init__(hass, entry, "ip address")
+
+    @property
+    def available(self) -> bool:
+        return True
+
+    @property
+    def native_value(self) -> str | None:
+        return self._server.last_ip(self._trap_id)
 
 
 class TotalKillsSensor(VictorTrapEntity, SensorEntity):
@@ -48,6 +72,11 @@ class TotalKillsSensor(VictorTrapEntity, SensorEntity):
     _attr_icon = "mdi:counter"
     _attr_entity_category = EntityCategory.DIAGNOSTIC
     _attr_state_class = SensorStateClass.TOTAL_INCREASING
+
+    # Stored locally, so still shown while the trap is offline.
+    @property
+    def available(self) -> bool:
+        return True
 
     def __init__(self, hass, entry):
         super().__init__(hass, entry, "total kills")
@@ -105,6 +134,11 @@ class LastKillDateSensor(VictorTrapEntity, SensorEntity):
     _attr_icon = "mdi:emoticon-dead-outline"
     _attr_entity_category = EntityCategory.DIAGNOSTIC
 
+    # Stored locally, so still shown while the trap is offline.
+    @property
+    def available(self) -> bool:
+        return True
+
     def __init__(self, hass, entry):
         super().__init__(hass, entry, "last kill date")
 
@@ -117,6 +151,11 @@ class LastReportDateSensor(VictorTrapEntity, SensorEntity):
     _attr_device_class = SensorDeviceClass.TIMESTAMP
     _attr_icon = "mdi:clock-outline"
     _attr_entity_category = EntityCategory.DIAGNOSTIC
+
+    # Stored locally, so still shown while the trap is offline.
+    @property
+    def available(self) -> bool:
+        return True
 
     def __init__(self, hass, entry):
         super().__init__(hass, entry, "last report date")

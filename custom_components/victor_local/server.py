@@ -143,6 +143,7 @@ class VictorLocalServer:
         app.router.add_post("/traps/{trap_id}/history/", self._handle_history)
         app.router.add_post("/traps/{trap_id}/history", self._handle_history)
         app.router.add_post("/api-token-auth/", self._handle_token_auth)
+        app.router.add_post("/api-token-auth", self._handle_token_auth)
         app.router.add_route("*", "/{tail:.*}", self._handle_other)
 
         self._runner = web.AppRunner(app)
@@ -173,11 +174,32 @@ class VictorLocalServer:
         if known is None:
             self._discover(trap_id, token, body, raw, ip)
         elif known["token"] != token:
-            _LOGGER.warning("Trap %s sent an unexpected token; update ignored.", trap_id)
+            _LOGGER.warning(
+                "Trap %s (from %s) sent a report with a token that does not match "
+                "the configured one; report ignored.",
+                trap_id,
+                ip or "?",
+            )
         elif body is not None:
+            _LOGGER.info(
+                "Report from trap %s (%s) at %s: token ok, activity_type=%s, "
+                "kills_present=%s, battery=%s%%, rssi=%s",
+                trap_id,
+                known["name"],
+                ip or "?",
+                body.get("activity_type"),
+                body.get("kills_present"),
+                body.get("battery_level"),
+                body.get("wireless_network_rssi"),
+            )
             await self._store_update(trap_id, body, raw.decode("utf-8", "replace"), ip)
         else:
-            _LOGGER.warning("Trap %s sent a report that was not valid JSON.", trap_id)
+            _LOGGER.warning(
+                "Trap %s (from %s) sent a report that could not be read: %s",
+                trap_id,
+                ip or "?",
+                _summary(raw),
+            )
 
         upstream = await self._maybe_forward(request, raw)
         if upstream is not None:
@@ -226,8 +248,10 @@ class VictorLocalServer:
                 entry["serial"] = username
                 await self._store.async_save(self._counts)
         _LOGGER.info(
-            "Trap %s re-authenticated (serial %s, matched by %s); returned its token.",
+            "Trap %s re-authenticated from %s (serial %s, matched by %s); "
+            "returned its token.",
             trap_id,
+            ip or "?",
             username or "?",
             how,
         )
@@ -287,7 +311,13 @@ class VictorLocalServer:
 
     async def _handle_other(self, request: web.Request) -> web.Response:
         raw = await request.read()
-        _LOGGER.debug("Unhandled %s %s", request.method, request.path)
+        _LOGGER.warning(
+            "Unexpected request %s %s from %s, answered 404. Body: %s",
+            request.method,
+            request.path_qs,
+            request.remote or "?",
+            _summary(raw),
+        )
         upstream = await self._maybe_forward(request, raw)
         if upstream is not None:
             return upstream
@@ -342,6 +372,9 @@ class VictorLocalServer:
         present = 1 if present > 0 else 0
         last_present = entry.get("last_present")
         entry["last_present"] = present
+
+        if present == 0 and last_present == 1:
+            _LOGGER.info("Trap %s reports it has been emptied.", trap_id)
 
         if present == 1 and last_present != 1:
             entry["count"] = int(entry.get("count", 0)) + 1
@@ -453,6 +486,23 @@ class VictorLocalServer:
 # ----------------------------------------------------------------- helpers
 def _bearer(auth: str) -> str:
     return auth.split(" ", 1)[-1].strip() if auth else ""
+
+
+def _summary(raw: bytes) -> str:
+    """Short, log-safe view of a request body (passwords/tokens masked)."""
+    if not raw:
+        return "(empty)"
+    body = _parse_json(raw)
+    if body is not None:
+        masked = {
+            k: ("***" if any(w in k.lower() for w in ("pass", "token")) else v)
+            for k, v in body.items()
+        }
+        return json.dumps(masked, ensure_ascii=False)[:300]
+    text = raw[:200].decode("utf-8", "replace")
+    if "pass" in text.lower():
+        return f"({len(raw)} bytes, not shown: may contain a password)"
+    return repr(text)
 
 
 def _norm_serial(value: Any) -> str:

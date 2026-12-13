@@ -15,7 +15,7 @@ Tested with firmware 2.0.17 (ESP8266 "WEMT" board).
 > respective owners. Use at your own risk: it redirects the trap's cloud
 > traffic to your own server, which is outside the manufacturer's intended use.
 
-<img width="1035" height="791" alt="image" src="https://github.com/user-attachments/assets/aea146da-13f7-4dee-886e-de3e45564915" />
+<img width="687" height="889" alt="image" src="https://github.com/user-attachments/assets/6c85ec5a-ea73-4e76-8cb6-0a9618b89b90" />
 
 ## Installation
 
@@ -193,13 +193,47 @@ What to expect:
   report is not a failure. Retry only if it never reports.
 - The response also shows whether the trap could see the network you entered.
 - There is no way to read the current settings back from the trap. Your
-  router's client list shows which network each trap is on, and the trap's
-  **online** sensor has its last `ip_address` as an attribute.
+  router's client list shows which network each trap is on, and each trap has
+  an **ip address** diagnostic sensor with the address it last reported from.
 - Joining is occasionally flaky (the Victor app behaves the same). It helps to
   use a 2.4 GHz-only network with WPA2-Personal (not WPA3, PMF optional). A
   guest/IoT network works if it is allowed to reach Home Assistant.
 - Your home network must not use 192.168.1.x, which is the trap's own setup
   network.
+
+## Troubleshooting missed reports
+
+Turn on info logging for the integration (`configuration.yaml`):
+
+```yaml
+logger:
+  default: warning
+  logs:
+    custom_components.victor_local: info
+```
+
+Then every contact from a trap is logged (search the full log for
+`victor_local`, or run `ha core logs | grep victor_local` in a terminal):
+
+- `Report from trap ... token ok, activity_type=..., kills_present=..., battery=...` — a report was received and accepted.
+- `New catch on trap ...` / `... reports it has been emptied` — catch state changed.
+- `Trap ... re-authenticated from ...` — the trap logged in again and got its token.
+- Warnings for a wrong token, a report that could not be read, an unexpected request, or a re-authentication that matched no trap.
+
+Total kills, last kill date, last report date and IP address stay visible while a
+trap is offline; the measurements (battery, signal, capture) go unavailable.
+
+A catch the trap never reported (for example found on a visual check after a
+lost report) can be counted with the trap's **add catch** button. It raises
+total kills and sets last kill date to now, without firing the catch event, so
+notification automations stay quiet. **reset total kills** sets it back to 0.
+
+A report the trap sends while Home Assistant is restarting is lost — the trap
+cannot connect and does not queue it. If a report seems missing, compare with
+your DNS server's log: each attempt starts with the trap looking up
+`www.victorsmartkill.com`. A lookup without a matching report means the trap
+could not reach Home Assistant; no lookup at all means it never got onto the
+Wi-Fi.
 
 ## Testing without a trap
 

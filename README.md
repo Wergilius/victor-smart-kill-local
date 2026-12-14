@@ -192,12 +192,14 @@ ever sends JSON, and this exercises that exact path.
   so the app and the old integration keep working in parallel. Only useful
   until the cloud is shut down. It resolves the cloud IP via 1.1.1.1 to avoid
   looping back through your own DNS override.
-- A trap re-authenticating (`/api-token-auth/`) cannot be issued a new token
-  locally, because the token is tied to the firmware. fw 2.x traps reuse their
-  stored token, so this is rare. If it ever happens, re-capture the token
-  while the cloud is still up — do this now as insurance.
-- The server does not restart by itself if Home Assistant restarts mid-report;
-  it is started by the integration, so a normal HA restart brings it back up.
+- When a trap re-authenticates (`/api-token-auth/`), the integration answers
+  with the token you configured, but only if the request comes from that
+  trap's known address (see "Serial number and re-authentication"). A token
+  cannot be generated, so keep a copy of each trap's token somewhere safe.
+- The server runs inside Home Assistant and starts with the integration, so it
+  comes back by itself after a restart. A report that arrives while Home
+  Assistant is restarting is lost; the trap does not retry until its next
+  scheduled report (about a day later).
 
 ## Icon
 

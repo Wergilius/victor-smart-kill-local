@@ -13,6 +13,9 @@ CONF_OFFLINE_HOURS = "offline_after_hours"
 # The trap's serial (sticker / app). It is the username the trap sends when it
 # re-authenticates, so it lets us hand the right token back.
 CONF_SERIAL = "serial"
+# The trap's own IP address, if the user wants to pin it. Re-authentication is
+# only answered from a trap's known address (this one or the last reported one).
+CONF_ADDRESS = "address"
 
 # Provisioning (changing the trap's Wi-Fi) over its own setup access point.
 SERVICE_PROVISION = "provision"

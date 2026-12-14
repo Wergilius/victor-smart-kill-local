@@ -52,7 +52,7 @@ class VictorLocalServer:
         self.port = port
         self.forward = False
         self._upstream_ip: str | None = None
-        # trap_id -> {"token": str, "name": str, "serial": str}
+        # trap_id -> {"token": str, "name": str, "serial": str, "address": str}
         self.traps: dict[str, dict[str, str]] = {}
         # Reports from traps that are not configured yet, kept so a trap added
         # through discovery shows its values at once:
@@ -70,12 +70,18 @@ class VictorLocalServer:
     # ------------------------------------------------------------------ config
     @callback
     def register_trap(
-        self, trap_id: str, token: str, name: str, serial: str | None = None
+        self,
+        trap_id: str,
+        token: str,
+        name: str,
+        serial: str | None = None,
+        address: str | None = None,
     ) -> None:
         self.traps[trap_id] = {
             "token": token,
             "name": name,
             "serial": _norm_serial(serial),
+            "address": (address or "").strip(),
         }
         # A trap added through discovery: apply the report that found it.
         pending = self._pending.pop(trap_id, None)
@@ -229,10 +235,12 @@ class VictorLocalServer:
         the token we return against the value in its firmware, so only its
         real, previously captured token works. A new token cannot be made up.
 
-        Lookup order: the configured serial, a serial learned earlier, the IP
-        the trap last reported from (traps with fixed DHCP leases), and finally
-        the only configured trap. A match by IP or by being the only trap
-        teaches us the serial for next time.
+        The token is only ever handed to a request that comes from the trap's
+        own address: the address it last reported from, or one configured in
+        the trap's options. Among the traps at that address, the serial picks
+        the right one; with a single trap at that address the serial is learned.
+        Everything else is refused, so no other device on the network can
+        obtain a token by asking for it.
         """
         raw = await request.read()
         if self.forward:
@@ -246,19 +254,21 @@ class VictorLocalServer:
 
         if trap_id is None:
             _LOGGER.warning(
-                "Trap with serial %s (from %s) tried to re-authenticate, but it "
-                "matches no configured trap. Add its serial in the trap's "
-                "options (Settings > Devices & Services > Victor Smart-Kill "
-                "Local > Configure).",
-                username or "?",
+                "Refused a re-authentication from %s (serial %s): %s. If this is "
+                "a trap whose address changed (for example after a Wi-Fi "
+                "change), enter its new address and serial in the trap's options "
+                "(Settings > Devices & Services > Victor Smart-Kill Local > "
+                "Configure); the trap retries later.",
                 ip or "?",
+                username or "?",
+                how,
             )
             return web.json_response(
                 {"non_field_errors": ["Unable to log in with provided credentials."]},
                 status=400,
             )
 
-        if username and how in ("ip", "single"):
+        if username and how == "address":
             entry = self._counts.setdefault(trap_id, {})
             if entry.get("serial") != username:
                 entry["serial"] = username
@@ -274,25 +284,39 @@ class VictorLocalServer:
         return web.json_response({"token": self.traps[trap_id]["token"]})
 
     @callback
+    def _addresses(self, trap_id: str) -> set[str]:
+        """Addresses a trap is known to use: configured and last reported from."""
+        found = {
+            self.traps.get(trap_id, {}).get("address") or "",
+            self._counts.get(trap_id, {}).get("last_ip") or "",
+        }
+        found.discard("")
+        return found
+
+    @callback
     def _match_auth(self, username: str, ip: str) -> tuple[str | None, str]:
+        """Return (trap_id, how) or (None, reason). Never matches on serial alone."""
+        if not ip:
+            return None, "no source address"
+        candidates = [t for t in self.traps if ip in self._addresses(t)]
+        if not candidates:
+            return None, "the address is not a known trap address"
         if username:
-            for trap_id, trap in self.traps.items():
-                if trap.get("serial") == username:
-                    return trap_id, "serial"
-            for trap_id in self.traps:
+            for trap_id in candidates:
+                if self.traps[trap_id].get("serial") == username:
+                    return trap_id, "serial and address"
+            for trap_id in candidates:
                 if self._counts.get(trap_id, {}).get("serial") == username:
-                    return trap_id, "learned serial"
-        if ip:
-            hits = [
-                trap_id
-                for trap_id in self.traps
-                if self._counts.get(trap_id, {}).get("last_ip") == ip
-            ]
-            if len(hits) == 1:
-                return hits[0], "ip"
-        if len(self.traps) == 1:
-            return next(iter(self.traps)), "single"
-        return None, ""
+                    return trap_id, "learned serial and address"
+        if len(candidates) == 1:
+            trap_id = candidates[0]
+            known = self.traps[trap_id].get("serial") or self._counts.get(
+                trap_id, {}
+            ).get("serial")
+            if username and known and known != username:
+                return None, "the serial does not match the trap at this address"
+            return trap_id, "address"
+        return None, "several traps share this address; configure their serials"
 
     @callback
     def _discover(
@@ -436,7 +460,8 @@ class VictorLocalServer:
                 url,
                 data=raw or None,
                 headers=headers,
-                ssl=False,
+                # Connect to the resolved IP (to bypass the local DNS rewrite)
+                # but verify the certificate against the real host name.
                 server_hostname="www.victorsmartkill.com",
             ) as resp:
                 content = await resp.read()

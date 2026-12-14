@@ -17,6 +17,7 @@ https:// itself and refuses IP addresses.
 """
 from __future__ import annotations
 
+import ipaddress
 import logging
 
 import aiohttp
@@ -31,6 +32,7 @@ from homeassistant.core import (
 from homeassistant.exceptions import HomeAssistantError, ServiceValidationError
 from homeassistant.helpers import config_validation as cv
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
+from homeassistant.helpers.service import async_register_admin_service
 
 from .const import (
     ATTR_AP_ADDRESS,
@@ -60,20 +62,38 @@ SEND_TIMEOUT = aiohttp.ClientTimeout(total=15)
 
 
 def async_register_services(hass: HomeAssistant) -> None:
-    """Register the provision action once for the integration."""
+    """Register the provision action once for the integration.
+
+    Admin only: it sends the Wi-Fi password to the trap's setup address.
+    """
     if hass.services.has_service(DOMAIN, SERVICE_PROVISION):
         return
 
     async def _provision(call: ServiceCall) -> ServiceResponse:
         return await async_provision(hass, call)
 
-    hass.services.async_register(
+    async_register_admin_service(
+        hass,
         DOMAIN,
         SERVICE_PROVISION,
         _provision,
         schema=PROVISION_SCHEMA,
         supports_response=SupportsResponse.OPTIONAL,
     )
+
+
+def _check_ap_address(value: str) -> str:
+    """The trap's setup address: a private IPv4 address, nothing else."""
+    try:
+        address = ipaddress.ip_address(value.strip())
+    except ValueError:
+        address = None
+    if address is None or address.version != 4 or not address.is_private:
+        raise ServiceValidationError(
+            f"ap_address must be the trap's private IPv4 setup address, "
+            f"normally {DEFAULT_AP_ADDRESS}. Got: {value}"
+        )
+    return str(address)
 
 
 def _check_trap_host(value: str) -> str:
@@ -91,7 +111,7 @@ async def async_provision(hass: HomeAssistant, call: ServiceCall) -> ServiceResp
     ssid: str = call.data[ATTR_SSID]
     password: str = call.data[ATTR_PASSWORD]
     trap_host = _check_trap_host(call.data[ATTR_TRAP_HOST])
-    address: str = call.data[ATTR_AP_ADDRESS].strip()
+    address = _check_ap_address(call.data[ATTR_AP_ADDRESS])
     session = async_get_clientsession(hass)
 
     # 1. Is the trap there at all? Its scan also tells us whether it can see

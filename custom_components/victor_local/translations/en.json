@@ -38,10 +38,14 @@
         "title": "Victor trap options",
         "data": {
           "serial": "Serial number (from the sticker or the app)",
+          "address": "Trap IP address (optional, only needed if it changes, for example after a Wi-Fi change)",
           "forward_upstream": "Forward reports to the Victor cloud",
           "offline_after_hours": "Mark offline after this many hours without a report"
         }
       }
+    },
+    "error": {
+      "invalid_address": "That is not a valid IP address"
     }
   },
   "services": {

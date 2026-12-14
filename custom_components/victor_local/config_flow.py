@@ -1,6 +1,7 @@
 """Config and options flow for Victor Smart-Kill Local."""
 from __future__ import annotations
 
+import ipaddress
 from typing import Any
 
 import voluptuous as vol
@@ -12,8 +13,14 @@ from homeassistant.config_entries import (
     OptionsFlow,
 )
 from homeassistant.core import callback
+from homeassistant.helpers.selector import (
+    TextSelector,
+    TextSelectorConfig,
+    TextSelectorType,
+)
 
 from .const import (
+    CONF_ADDRESS,
     CONF_FORWARD,
     CONF_NAME,
     CONF_OFFLINE_HOURS,
@@ -28,8 +35,22 @@ from .const import (
 )
 
 
+TOKEN_SELECTOR = TextSelector(TextSelectorConfig(type=TextSelectorType.PASSWORD))
+
+
 def _clean_serial(value: Any) -> str:
     return str(value or "").strip().upper()
+
+
+def _clean_address(value: Any) -> str | None:
+    """Normalised IP address, "" for empty, None if not a valid IP."""
+    text = str(value or "").strip()
+    if not text:
+        return ""
+    try:
+        return str(ipaddress.ip_address(text))
+    except ValueError:
+        return None
 
 
 class VictorLocalConfigFlow(ConfigFlow, domain=DOMAIN):
@@ -66,7 +87,7 @@ class VictorLocalConfigFlow(ConfigFlow, domain=DOMAIN):
         schema = vol.Schema(
             {
                 vol.Required(CONF_TRAP_ID): str,
-                vol.Required(CONF_TOKEN): str,
+                vol.Required(CONF_TOKEN): TOKEN_SELECTOR,
                 vol.Optional(CONF_NAME, default=""): str,
                 vol.Optional(CONF_SERIAL, default=""): str,
                 vol.Optional(CONF_PORT, default=DEFAULT_PORT): int,
@@ -157,16 +178,26 @@ class VictorLocalOptionsFlow(OptionsFlow):
     async def async_step_init(
         self, user_input: dict[str, Any] | None = None
     ) -> ConfigFlowResult:
+        errors: dict[str, str] = {}
         if user_input is not None:
             user_input[CONF_SERIAL] = _clean_serial(user_input.get(CONF_SERIAL))
-            return self.async_create_entry(title="", data=user_input)
+            address = _clean_address(user_input.get(CONF_ADDRESS))
+            if address is None:
+                errors[CONF_ADDRESS] = "invalid_address"
+            else:
+                user_input[CONF_ADDRESS] = address
+                return self.async_create_entry(title="", data=user_input)
 
-        opts = self._entry.options
+        opts = {**self._entry.options, **(user_input or {})}
         schema = vol.Schema(
             {
                 vol.Optional(
                     CONF_SERIAL,
                     default=opts.get(CONF_SERIAL, ""),
+                ): str,
+                vol.Optional(
+                    CONF_ADDRESS,
+                    default=opts.get(CONF_ADDRESS, ""),
                 ): str,
                 vol.Optional(
                     CONF_FORWARD,
@@ -178,4 +209,4 @@ class VictorLocalOptionsFlow(OptionsFlow):
                 ): vol.All(int, vol.Range(min=1, max=168)),
             }
         )
-        return self.async_show_form(step_id="init", data_schema=schema)
+        return self.async_show_form(step_id="init", data_schema=schema, errors=errors)

@@ -11,6 +11,7 @@ from homeassistant.helpers import config_validation as cv
 from homeassistant.helpers.typing import ConfigType
 
 from .const import (
+    CONF_ADDRESS,
     CONF_FORWARD,
     CONF_NAME,
     CONF_PORT,
@@ -71,6 +72,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         entry.data[CONF_TOKEN],
         entry.data.get(CONF_NAME) or f"Victor trap {entry.data[CONF_TRAP_ID]}",
         entry.options.get(CONF_SERIAL) or entry.data.get(CONF_SERIAL),
+        entry.options.get(CONF_ADDRESS),
     )
     # Options can toggle forwarding for any entry; apply the latest.
     server.forward = entry.options.get(CONF_FORWARD, server.forward)

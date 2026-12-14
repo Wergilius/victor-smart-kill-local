@@ -19,7 +19,8 @@ match, so existing dashboards and automations keep working.
 ## Entities per trap
 
 capture, total kills, battery level, wireless network rssi, temperature,
-last kill date, last report date, online, error, and a reset-counter button.
+last kill date, last report date, online, error, ip address, and two buttons:
+reset total kills and add catch.
 
 See the full README for setup, migration, and testing.
 

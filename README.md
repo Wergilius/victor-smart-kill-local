@@ -99,6 +99,105 @@ both cannot listen on port 443 at the same time:
 
 Keep the DNS override in place. It now points the traps at the integration.
 
+## Serial number and re-authentication
+
+After a Wi-Fi change or a reset, a trap may log in again before it reports. It
+sends its serial number and expects its own, original token back; it checks the
+token against the value stored in its firmware, so a new token cannot be made
+up.
+
+The integration only hands a token to a request that comes **from that trap's
+own address**: the address it last reported from, or an address you entered in
+the trap's options. A request from any other address is refused, so no other
+device on your network can obtain a token by asking for it. Among traps at the
+same address the serial number decides; a serial seen from a trap's own address
+is remembered.
+
+Under Settings → Devices & Services → Victor Smart-Kill Local → the trap →
+Configure you can set:
+
+- **Serial number** (from the sticker under the trap or from the Victor app).
+- **Trap IP address** — only needed when the trap's address changes before it
+  reports again, for example when you move it to another Wi-Fi network. Give the
+  trap a fixed DHCP address on the new network and enter it here before the
+  change. If a re-authentication is refused, the log says from which address.
+
+## New traps are found automatically
+
+When an unconfigured trap reports, it appears under Settings → Devices &
+Services as **Discovered**, with its ID and token already read from the report.
+Click Add, give it a name (and serial number), done. This only works if the
+trap reports with its stored token; a trap that insists on logging in first
+cannot be answered without its token. **If you plan to add traps, capture
+their tokens while the Victor cloud is still running.**
+
+## Changing a trap's Wi-Fi (no app needed)
+
+Home Assistant can do what the app did, using the Wi-Fi on the Home Assistant
+host (for example a Raspberry Pi that is connected by cable):
+
+1. Hold the trap's Wi-Fi button until the blue LED flashes (on fw 2.0.17 this
+   works at any time, not only while inserting the batteries). The trap now
+   creates a network called `VICTOR-XXXXXX`.
+2. Settings → System → Network → Wi-Fi (wlan0): connect to `VICTOR-XXXXXX`.
+3. Developer tools → Actions → **Set trap Wi-Fi** (`victor_local.provision`):
+   enter the 2.4 GHz network name and password. Leave *Server host name* as
+   `www.victorsmartkill.com` unless your DNS rewrite uses another name ending
+   in `.victorsmartkill.com`.
+4. Disconnect wlan0 and turn off its auto-connect, so Home Assistant does not
+   jump back onto a trap network on the next attempt.
+
+What to expect:
+
+- A reply of `http 204` means the trap accepted the settings. The trap then
+  switches off its setup network (wlan0 shows red) and reboots onto your Wi-Fi.
+- It often does not report straight after the change; the first report can
+  wait until its next scheduled check-in (up to about a day). No immediate
+  report is not a failure. Retry only if it never reports.
+- The response also shows whether the trap could see the network you entered.
+- There is no way to read the current settings back from the trap. Your
+  router's client list shows which network each trap is on, and each trap has
+  an **ip address** diagnostic sensor with the address it last reported from.
+- Joining is occasionally flaky (the Victor app behaves the same). It helps to
+  use a 2.4 GHz-only network with WPA2-Personal (not WPA3, PMF optional). A
+  guest/IoT network works if it is allowed to reach Home Assistant.
+- Your home network must not use 192.168.1.x, which is the trap's own setup
+  network.
+
+## Troubleshooting missed reports
+
+Turn on info logging for the integration (`configuration.yaml`):
+
+```yaml
+logger:
+  default: warning
+  logs:
+    custom_components.victor_local: info
+```
+
+Then every contact from a trap is logged (search the full log for
+`victor_local`, or run `ha core logs | grep victor_local` in a terminal):
+
+- `Report from trap ... token ok, activity_type=..., kills_present=..., battery=...` — a report was received and accepted.
+- `New catch on trap ...` / `... reports it has been emptied` — catch state changed.
+- `Trap ... re-authenticated from ...` — the trap logged in again and got its token.
+- Warnings for a wrong token, a report that could not be read, an unexpected request, or a re-authentication that matched no trap.
+
+Total kills, last kill date, last report date and IP address stay visible while a
+trap is offline; the measurements (battery, signal, capture) go unavailable.
+
+A catch the trap never reported (for example found on a visual check after a
+lost report) can be counted with the trap's **add catch** button. It raises
+total kills and sets last kill date to now, without firing the catch event, so
+notification automations stay quiet. **reset total kills** sets it back to 0.
+
+A report the trap sends while Home Assistant is restarting is lost — the trap
+cannot connect and does not queue it. If a report seems missing, compare with
+your DNS server's log: each attempt starts with the trap looking up
+`www.victorsmartkill.com`. A lookup without a matching report means the trap
+could not reach Home Assistant; no lookup at all means it never got onto the
+Wi-Fi.
+
 ## Entities per trap
 
 Entity names and ids mirror the cloud integration

@@ -147,17 +147,23 @@ names here — then the ids differ and nothing is reused.
 After a Wi-Fi change or a reset, a trap may log in again before it reports. It
 sends its serial number and expects its own, original token back; it checks the
 token against the value stored in its firmware, so a new token cannot be made
-up. The integration answers by looking the trap up in this order:
+up.
 
-1. the serial number you entered for the trap,
-2. a serial number it learned earlier,
-3. the IP address the trap last reported from (works when the traps have fixed
-   DHCP addresses),
-4. the only configured trap, if there is just one.
+The integration only hands a token to a request that comes **from that trap's
+own address**: the address it last reported from, or an address you entered in
+the trap's options. A request from any other address is refused, so no other
+device on your network can obtain a token by asking for it. Among traps at the
+same address the serial number decides; a serial seen from a trap's own address
+is remembered.
 
-Add the serial number (from the sticker under the trap or from the Victor app)
-under Settings → Devices & Services → Victor Smart-Kill Local → the trap →
-Configure. It is optional, but it is the reliable way.
+Under Settings → Devices & Services → Victor Smart-Kill Local → the trap →
+Configure you can set:
+
+- **Serial number** (from the sticker under the trap or from the Victor app).
+- **Trap IP address** — only needed when the trap's address changes before it
+  reports again, for example when you move it to another Wi-Fi network. Give the
+  trap a fixed DHCP address on the new network and enter it here before the
+  change. If a re-authentication is refused, the log says from which address.
 
 ## New traps are found automatically
 

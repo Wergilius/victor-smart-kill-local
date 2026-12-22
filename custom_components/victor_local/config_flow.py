@@ -32,6 +32,7 @@ from .const import (
     DEFAULT_FORWARD,
     DEFAULT_OFFLINE_HOURS,
     DEFAULT_PORT,
+    DEFAULT_TRAP_HOST,
     DOMAIN,
     KIND_SERVER,
     KIND_TRAP,
@@ -107,7 +108,10 @@ class VictorLocalConfigFlow(ConfigFlow, domain=DOMAIN):
             }
         )
         return self.async_show_form(
-            step_id="server", data_schema=schema, errors=errors
+            step_id="server",
+            data_schema=schema,
+            errors=errors,
+            description_placeholders={"trap_host": DEFAULT_TRAP_HOST},
         )
 
     async def async_step_trap(

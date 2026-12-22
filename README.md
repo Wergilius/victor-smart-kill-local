@@ -25,8 +25,8 @@ Tested with firmware 2.0.17 (ESP8266 "WEMT" board).
    **Victor Smart-Kill Local**.
 2. Open it, click **Download**, then restart Home Assistant.
 3. Settings → Devices & Services → **Add Integration** → "Victor Smart-Kill
-   Local", and add each trap with its ID and token (see below). A trap that
-   already reports to Home Assistant may also show up as **Discovered**.
+   Local" → **Start the local server**. Each trap then shows up as
+   **Discovered** after its next report (see [Adding the traps](#adding-the-traps)).
 
 ### HACS custom repository (fallback)
 
@@ -60,11 +60,7 @@ capture guide), the same override you already used to capture the tokens.
 
 ## Prerequisites
 
-1. **Each trap's ID and token.** Capture them first with the token guide
-   ([docs/token-capture.md](docs/token-capture.md)) while the cloud is still
-   up. The ID is the number in the report URL; the token is the value after
-   `token ` in the Authorization header.
-2. **A DNS override** mapping `www.victorsmartkill.com` to your Home Assistant
+1. **A DNS override** mapping `www.victorsmartkill.com` to your Home Assistant
    IP, then point the traps at that DNS. Any of these work:
    - **Dnsmasq** (recommended if you only need DNS — lightweight, does nothing
      else). The Home Assistant "Dnsmasq" add-on takes:
@@ -80,17 +76,33 @@ capture guide), the same override you already used to capture the tokens.
    - **AdGuard Home** or **Pi-hole** — if you already run one for ad blocking,
      add a DNS rewrite there.
    - A **router** that supports custom DNS records.
-3. **Port 443 free** on the Home Assistant host. If an SSL proxy add-on uses
+2. **Port 443 free** on the Home Assistant host. If an SSL proxy add-on uses
    it, change its port or the integration's port.
+
+You do not need to capture the tokens first: a trap sends its token with every
+report, and the integration reads it from there when you add the trap. The
+token guide ([docs/token-capture.md](docs/token-capture.md)) is still useful
+if you want a copy before the Victor cloud shuts down, or to add a trap by
+hand.
 
 ## Adding the traps
 
 After installing (HACS or manual) and restarting:
 
-1. Settings → Devices & Services → Add Integration → "Victor Smart-Kill
-   Local".
-2. Enter the trap ID and token. Leave the port at 443 and forwarding off.
-   Repeat for each trap.
+1. Settings → Devices & Services → **Add Integration** → "Victor Smart-Kill
+   Local" → **Start the local server**. Leave the port at 443 and forwarding
+   off. The server now listens for trap reports.
+2. Wait for each trap to report. Traps report about once a day; a short press
+   on the trap's Wi-Fi button may make it report sooner.
+3. The trap appears under Settings → Devices & Services as **Discovered**, with
+   its ID and token read from the report. Click **Add** and give it a name (and
+   its serial number, if you have it). Nothing is added without your
+   confirmation.
+
+If you already have a trap's ID and token, you can also add it straight away:
+Add Integration → "Victor Smart-Kill Local" → **Add a trap with its token**.
+Installations from before 2026.12.6 have no server entry and keep working as
+they are; the server then starts with the first trap.
 
 If you were running the capture script (`victor_capture.py`), stop it first —
 both cannot listen on port 443 at the same time:
@@ -98,6 +110,22 @@ both cannot listen on port 443 at the same time:
     pkill -f victor_capture
 
 Keep the DNS override in place. It now points the traps at the integration.
+
+## Keeping a copy of the tokens
+
+A trap's token is tied to its firmware and cannot be generated again. Keep a
+copy, for example in a password manager:
+
+1. Developer tools → Actions → **Show trap tokens**
+   (`victor_local.show_tokens`) → **Perform action**.
+2. The response lists every configured trap with its name, ID, serial and
+   token.
+
+Only administrators can run this action, and the tokens are never written to
+the log. The diagnostics download (Settings → Devices & Services → Victor
+Smart-Kill Local → ⋮ → Download diagnostics) shows the trap's settings, last
+report and counters with the token redacted, so it is safe to attach to an
+issue.
 
 ## Serial number and re-authentication
 
@@ -126,10 +154,10 @@ Configure you can set:
 
 When an unconfigured trap reports, it appears under Settings → Devices &
 Services as **Discovered**, with its ID and token already read from the report.
-Click Add, give it a name (and serial number), done. This only works if the
-trap reports with its stored token; a trap that insists on logging in first
-cannot be answered without its token. **If you plan to add traps, capture
-their tokens while the Victor cloud is still running.**
+Click Add, give it a name (and serial number), done. This needs the local
+server to be running: either the server entry or at least one trap. It also
+only works if the trap reports with its stored token; a trap that insists on
+logging in first cannot be answered without its token.
 
 ## Changing a trap's Wi-Fi (no app needed)
 
@@ -253,13 +281,11 @@ This integration derives the same entity_ids the cloud integration used, so
 existing dashboards and automations keep working — except for the four sensors
 listed above that are intentionally dropped. For the ids to line up:
 
-1. Capture each trap's token first (see [docs/token-capture.md](docs/token-capture.md))
-   while the cloud is up.
-2. Note each trap's exact name in the old integration (e.g. "Musfälla Kök").
-3. Remove the old "Victor Smart-Kill" integration (Settings → Devices &
+1. Note each trap's exact name in the old integration (e.g. "Musfälla Kök").
+2. Remove the old "Victor Smart-Kill" integration (Settings → Devices &
    Services), which frees its entity_ids.
-4. Install this integration and add each trap, giving it the **exact same
-   name** as before. Same device name + same entity names ⇒ same entity_ids,
+3. Install this integration, start the local server, and add each trap when
+   it shows up as Discovered, giving it the **exact same name** as before. Same device name + same entity names ⇒ same entity_ids,
    and the recorder history (stored per entity_id) continues.
 
 The old and new can also run side by side if you give the traps different
@@ -289,12 +315,13 @@ ever sends JSON, and this exercises that exact path.
 
 - **Forwarding** (options) sends each report on to the real Victor cloud too,
   so the app and the old integration keep working in parallel. Only useful
-  until the cloud is shut down. It resolves the cloud IP via 1.1.1.1 to avoid
+  until the cloud is shut down 1/1-2027. It resolves the cloud IP via 1.1.1.1 to avoid
   looping back through your own DNS override.
 - When a trap re-authenticates (`/api-token-auth/`), the integration answers
   with the token you configured, but only if the request comes from that
   trap's known address (see "Serial number and re-authentication"). A token
-  cannot be generated, so keep a copy of each trap's token somewhere safe.
+  cannot be generated, so keep a copy of each trap's token somewhere safe
+  (see "Keeping a copy of the tokens").
 - The server runs inside Home Assistant and starts with the integration, so it
   comes back by itself after a restart. A report that arrives while Home
   Assistant is restarting is lost; the trap does not retry until its next
@@ -315,6 +342,7 @@ Victor's logo; replace the files to use your own.
 
     custom_components/victor_local/          the integration
     custom_components/victor_local/brand/    icon + icon@2x + logo + logo@2x
+    .github/workflows/                       validation, and the release zip
     tools/victor_capture.py                  capture tokens before the cloud dies
     tools/simulate_trap.py                   test tool (no trap needed)
     docs/token-capture.md                    step-by-step token capture guide

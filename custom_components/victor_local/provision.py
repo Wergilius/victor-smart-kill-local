@@ -43,8 +43,10 @@ from .const import (
     DEFAULT_TRAP_HOST,
     DOMAIN,
     SERVICE_PROVISION,
+    SERVICE_SHOW_TOKENS,
     TRAP_HOST_SUFFIX,
 )
+from .tokens import async_show_tokens
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -66,6 +68,21 @@ def async_register_services(hass: HomeAssistant) -> None:
 
     Admin only: it sends the Wi-Fi password to the trap's setup address.
     """
+    if not hass.services.has_service(DOMAIN, SERVICE_SHOW_TOKENS):
+
+        async def _show_tokens(call: ServiceCall) -> ServiceResponse:
+            return async_show_tokens(hass)
+
+        # Admin only: returns every trap's token so it can be kept safe.
+        async_register_admin_service(
+            hass,
+            DOMAIN,
+            SERVICE_SHOW_TOKENS,
+            _show_tokens,
+            schema=vol.Schema({}),
+            supports_response=SupportsResponse.ONLY,
+        )
+
     if hass.services.has_service(DOMAIN, SERVICE_PROVISION):
         return
 

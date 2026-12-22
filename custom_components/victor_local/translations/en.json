@@ -3,6 +3,22 @@
     "flow_title": "Victor trap {trap_id}",
     "step": {
       "user": {
+        "title": "Victor Smart-Kill Local",
+        "description": "Start the local server and let your traps be found when they report, or add a trap whose token you have already captured.",
+        "menu_options": {
+          "server": "Start the local server (recommended)",
+          "trap": "Add a trap with its token"
+        }
+      },
+      "server": {
+        "title": "Start the local server",
+        "description": "The server listens for trap reports. Point www.victorsmartkill.com at Home Assistant in your DNS first. Each trap shows up under Discovered after its next report, which can take up to a day.",
+        "data": {
+          "port": "HTTPS port",
+          "forward_upstream": "Also forward reports to the Victor cloud for testing"
+        }
+      },
+      "trap": {
         "title": "Add a Victor trap",
         "description": "Enter the trap ID and token captured from the trap reports.",
         "data": {
@@ -25,11 +41,13 @@
     },
     "error": {
       "invalid_trap_id": "The trap ID should be digits only",
-      "invalid_token": "That token looks too short"
+      "invalid_token": "That token looks too short",
+      "invalid_port": "The port must be between 1 and 65535"
     },
     "abort": {
       "already_configured": "This trap is already added",
-      "already_in_progress": "This trap is already waiting to be added"
+      "already_in_progress": "This trap is already waiting to be added",
+      "server_already_configured": "The local server is already set up"
     }
   },
   "options": {
@@ -41,6 +59,12 @@
           "address": "Trap IP address (optional, only needed if it changes, for example after a Wi-Fi change)",
           "forward_upstream": "Forward reports to the Victor cloud",
           "offline_after_hours": "Mark offline after this many hours without a report"
+        }
+      },
+      "server": {
+        "title": "Local server options",
+        "data": {
+          "forward_upstream": "Forward reports to the Victor cloud"
         }
       }
     },
@@ -70,6 +94,10 @@
           "description": "Address of the trap on its own setup network. Normally 192.168.1.1."
         }
       }
+    },
+    "show_tokens": {
+      "name": "Show trap tokens",
+      "description": "Show the token of every configured trap so you can keep a copy, for example in a password manager. A token cannot be generated again. Only administrators can run this."
     }
   },
   "title": "Victor Smart-Kill Local"

@@ -97,6 +97,11 @@ class VictorLocalServer:
         self.traps.pop(trap_id, None)
 
     @callback
+    def pending_ids(self) -> list[str]:
+        """Traps that reported but are not added yet (ids only, no tokens)."""
+        return list(self._pending)
+
+    @callback
     def latest(self, trap_id: str) -> dict[str, Any] | None:
         return self.data.get(trap_id)
 

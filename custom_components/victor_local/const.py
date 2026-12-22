@@ -16,9 +16,18 @@ CONF_SERIAL = "serial"
 # The trap's own IP address, if the user wants to pin it. Re-authentication is
 # only answered from a trap's known address (this one or the last reported one).
 CONF_ADDRESS = "address"
+# Entry kind. Trap entries have no kind (older entries) or KIND_TRAP; the one
+# optional server entry runs the local server without any trap configured, so
+# the first trap can be discovered.
+CONF_KIND = "kind"
+KIND_SERVER = "server"
+KIND_TRAP = "trap"
+SERVER_UNIQUE_ID = "local_server"
 
 # Provisioning (changing the trap's Wi-Fi) over its own setup access point.
 SERVICE_PROVISION = "provision"
+# Admin-only action that returns each trap's token, for keeping a copy.
+SERVICE_SHOW_TOKENS = "show_tokens"
 ATTR_SSID = "ssid"
 ATTR_PASSWORD = "password"
 ATTR_TRAP_HOST = "trap_host"

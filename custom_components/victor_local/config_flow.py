@@ -22,6 +22,7 @@ from homeassistant.helpers.selector import (
 from .const import (
     CONF_ADDRESS,
     CONF_FORWARD,
+    CONF_KIND,
     CONF_NAME,
     CONF_OFFLINE_HOURS,
     CONF_PORT,
@@ -32,6 +33,9 @@ from .const import (
     DEFAULT_OFFLINE_HOURS,
     DEFAULT_PORT,
     DOMAIN,
+    KIND_SERVER,
+    KIND_TRAP,
+    SERVER_UNIQUE_ID,
 )
 
 
@@ -54,16 +58,63 @@ def _clean_address(value: Any) -> str | None:
 
 
 class VictorLocalConfigFlow(ConfigFlow, domain=DOMAIN):
-    """Add one trap per config entry."""
+    """One entry per trap, plus an optional entry for the server alone."""
 
     VERSION = 1
 
     def __init__(self) -> None:
         self._discovered: dict[str, Any] = {}
 
+    def _server_entry(self) -> ConfigEntry | None:
+        for entry in self._async_current_entries(include_ignore=False):
+            if entry.data.get(CONF_KIND) == KIND_SERVER:
+                return entry
+        return None
+
     async def async_step_user(
         self, user_input: dict[str, Any] | None = None
     ) -> ConfigFlowResult:
+        """Start the local server, or add a trap whose token you already have."""
+        if self._server_entry() is not None:
+            return await self.async_step_trap()
+        return self.async_show_menu(step_id="user", menu_options=["server", "trap"])
+
+    async def async_step_server(
+        self, user_input: dict[str, Any] | None = None
+    ) -> ConfigFlowResult:
+        """Run the local server with no trap yet; traps that report are discovered."""
+        if self._server_entry() is not None:
+            return self.async_abort(reason="server_already_configured")
+        await self.async_set_unique_id(SERVER_UNIQUE_ID)
+        errors: dict[str, str] = {}
+        if user_input is not None:
+            port = user_input.get(CONF_PORT, DEFAULT_PORT)
+            if not 1 <= int(port) <= 65535:
+                errors[CONF_PORT] = "invalid_port"
+            else:
+                return self.async_create_entry(
+                    title="Victor local server",
+                    data={CONF_KIND: KIND_SERVER, CONF_PORT: int(port)},
+                    options={
+                        CONF_FORWARD: user_input.get(CONF_FORWARD, DEFAULT_FORWARD)
+                    },
+                )
+
+        schema = vol.Schema(
+            {
+                vol.Optional(CONF_PORT, default=DEFAULT_PORT): int,
+                vol.Optional(CONF_FORWARD, default=DEFAULT_FORWARD): bool,
+            }
+        )
+        return self.async_show_form(
+            step_id="server", data_schema=schema, errors=errors
+        )
+
+    async def async_step_trap(
+        self, user_input: dict[str, Any] | None = None
+    ) -> ConfigFlowResult:
+        """Add a trap by hand with its captured token."""
+        server_entry = self._server_entry()
         errors: dict[str, str] = {}
         if user_input is not None:
             trap_id = str(user_input[CONF_TRAP_ID]).strip()
@@ -80,23 +131,29 @@ class VictorLocalConfigFlow(ConfigFlow, domain=DOMAIN):
                     token,
                     str(user_input.get(CONF_NAME, "")).strip(),
                     _clean_serial(user_input.get(CONF_SERIAL)),
-                    user_input.get(CONF_PORT, DEFAULT_PORT),
+                    user_input.get(CONF_PORT, self._default_port()),
                     user_input.get(CONF_FORWARD, DEFAULT_FORWARD),
                 )
 
-        schema = vol.Schema(
-            {
-                vol.Required(CONF_TRAP_ID): str,
-                vol.Required(CONF_TOKEN): TOKEN_SELECTOR,
-                vol.Optional(CONF_NAME, default=""): str,
-                vol.Optional(CONF_SERIAL, default=""): str,
-                vol.Optional(CONF_PORT, default=DEFAULT_PORT): int,
-                vol.Optional(CONF_FORWARD, default=DEFAULT_FORWARD): bool,
-            }
-        )
+        fields: dict[Any, Any] = {
+            vol.Required(CONF_TRAP_ID): str,
+            vol.Required(CONF_TOKEN): TOKEN_SELECTOR,
+            vol.Optional(CONF_NAME, default=""): str,
+            vol.Optional(CONF_SERIAL, default=""): str,
+        }
+        # With a server entry the port and forwarding are set there.
+        if server_entry is None:
+            fields[vol.Optional(CONF_PORT, default=DEFAULT_PORT)] = int
+            fields[vol.Optional(CONF_FORWARD, default=DEFAULT_FORWARD)] = bool
         return self.async_show_form(
-            step_id="user", data_schema=schema, errors=errors
+            step_id="trap", data_schema=vol.Schema(fields), errors=errors
         )
+
+    def _default_port(self) -> int:
+        server_entry = self._server_entry()
+        if server_entry is not None:
+            return int(server_entry.data.get(CONF_PORT, DEFAULT_PORT))
+        return DEFAULT_PORT
 
     async def async_step_integration_discovery(
         self, discovery_info: dict[str, Any]
@@ -119,7 +176,7 @@ class VictorLocalConfigFlow(ConfigFlow, domain=DOMAIN):
                 str(self._discovered[CONF_TOKEN]),
                 str(user_input.get(CONF_NAME, "")).strip(),
                 _clean_serial(user_input.get(CONF_SERIAL)),
-                DEFAULT_PORT,
+                self._default_port(),
                 DEFAULT_FORWARD,
             )
 
@@ -151,6 +208,7 @@ class VictorLocalConfigFlow(ConfigFlow, domain=DOMAIN):
         return self.async_create_entry(
             title=name or f"Victor trap {trap_id}",
             data={
+                CONF_KIND: KIND_TRAP,
                 CONF_TRAP_ID: trap_id,
                 CONF_TOKEN: token,
                 CONF_NAME: name,
@@ -166,7 +224,36 @@ class VictorLocalConfigFlow(ConfigFlow, domain=DOMAIN):
     @staticmethod
     @callback
     def async_get_options_flow(entry: ConfigEntry) -> OptionsFlow:
+        if entry.data.get(CONF_KIND) == KIND_SERVER:
+            return VictorServerOptionsFlow(entry)
         return VictorLocalOptionsFlow(entry)
+
+
+class VictorServerOptionsFlow(OptionsFlow):
+    """Forwarding for the server entry."""
+
+    def __init__(self, entry: ConfigEntry) -> None:
+        self._entry = entry
+
+    async def async_step_init(
+        self, user_input: dict[str, Any] | None = None
+    ) -> ConfigFlowResult:
+        return await self.async_step_server()
+
+    async def async_step_server(
+        self, user_input: dict[str, Any] | None = None
+    ) -> ConfigFlowResult:
+        if user_input is not None:
+            return self.async_create_entry(title="", data=user_input)
+        schema = vol.Schema(
+            {
+                vol.Optional(
+                    CONF_FORWARD,
+                    default=self._entry.options.get(CONF_FORWARD, DEFAULT_FORWARD),
+                ): bool,
+            }
+        )
+        return self.async_show_form(step_id="server", data_schema=schema)
 
 
 class VictorLocalOptionsFlow(OptionsFlow):

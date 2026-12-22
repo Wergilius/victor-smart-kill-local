@@ -1,0 +1,17 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+venv/
+
+# Local capture artefacts (never commit secrets)
+victor_findings.json
+victor_traffic.log
+victor_out.txt
+*.pem
+
+# Editor / OS
+.vscode/
+.idea/
+.DS_Store

@@ -10,11 +10,13 @@ match, so existing dashboards and automations keep working.
 
 ## What you need first
 
-- Each trap's **ID and token**, captured from the trap's own reports while the
-  cloud is still reachable (see the token guide in the README).
 - A **DNS override** (Dnsmasq, AdGuard Home, Pi-hole, or router) pointing
   `www.victorsmartkill.com` at your Home Assistant.
 - **Port 443 free** on the Home Assistant host.
+
+Then add the integration and choose **Start the local server**. Each trap
+shows up as Discovered after its next report, with its token read from the
+report. Keep a copy of the tokens with the **Show trap tokens** action.
 
 ## Entities per trap
 

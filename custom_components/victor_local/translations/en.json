@@ -12,7 +12,7 @@
       },
       "server": {
         "title": "Start the local server",
-        "description": "The server listens for trap reports. Point www.victorsmartkill.com at Home Assistant in your DNS first. Each trap shows up under Discovered after its next report, which can take up to a day.",
+        "description": "The server listens for trap reports. Point {trap_host} at Home Assistant in your DNS first. Each trap shows up under Discovered after its next report, which can take up to a day.",
         "data": {
           "port": "HTTPS port",
           "forward_upstream": "Also forward reports to the Victor cloud for testing"

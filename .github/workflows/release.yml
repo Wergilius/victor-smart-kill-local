@@ -1,0 +1,33 @@
+name: Release
+
+on:
+  release:
+    types: [published]
+
+permissions:
+  contents: write
+
+jobs:
+  zip:
+    name: Attach victor_local.zip
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Check that the tag matches the manifest version
+        run: |
+          version=$(jq -r .version custom_components/victor_local/manifest.json)
+          if [ "$version" != "${{ github.event.release.tag_name }}" ]; then
+            echo "Tag ${{ github.event.release.tag_name }} does not match manifest version $version"
+            exit 1
+          fi
+
+      - name: Build the zip
+        run: |
+          cd custom_components/victor_local
+          zip -r "$GITHUB_WORKSPACE/victor_local.zip" . -x "__pycache__/*" "*.pyc"
+
+      - name: Attach it to the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release upload "${{ github.event.release.tag_name }}" victor_local.zip --clobber
